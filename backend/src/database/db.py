@@ -35,6 +35,37 @@ def create_media(db: Session, user_id: str, file_url: str, file_type: str, latit
     db.refresh(db_media)
     return db_media
 
+#for batch creation of media records
+# for batch creation of media records
+def create_media_batch(db: Session, user_id: str, files: list):
+    """
+    files: list of dicts with keys ['file_url', 'file_type', 'latitude', 'longitude']
+    Inserts all media records in a single DB transaction.
+    """
+    media_objects = []
+    for f in files:
+        media_id = str(uuid.uuid4())
+        media = models.Media(
+            id=media_id,
+            user_id=user_id,
+            file_url=f.get("file_url"),
+            file_type=f.get("file_type"),
+            status="pending",
+            latitude=f.get("latitude"),
+            longitude=f.get("longitude")
+        )
+        media_objects.append(media)
+
+    db.add_all(media_objects)
+    db.commit()
+
+    # refresh each to get defaults (timestamps etc.)
+    for media in media_objects:
+        db.refresh(media)
+
+    return media_objects
+
+
 def get_media_by_user(db: Session, user_id: str):
     return db.query(models.Media).filter(models.Media.user_id == user_id).all()
 

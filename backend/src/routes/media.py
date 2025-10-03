@@ -11,6 +11,8 @@ from ..database.db import (
     get_media_by_user,
     get_media_by_id,
     update_media_status,
+    create_media_batch,
+    
 )
 from ..utils.utils import authenticate_and_get_user
 from ..database.models import get_db
@@ -45,6 +47,19 @@ class MediaResponse(BaseModel):
 class MediaStatusUpdate(BaseModel):
     status: str  # "pending" or "processed"
 
+
+class BatchPresignRequest(BaseModel):
+    file_names: List[str]
+    file_types: List[str]  # same length as file_names
+
+class PresignedFile(BaseModel):
+    upload_url: str
+    file_url: str
+
+class BatchPresignResponse(BaseModel):
+    files: List[PresignedFile]
+    
+    
 # File Storage Helper
 def save_uploaded_file(file: UploadFile, user_id: str) -> str:
     """Save file locally for now, easy to switch to S3 later"""
@@ -235,6 +250,13 @@ def upload_media_file(
         raise HTTPException(status_code=500, detail=f"Error uploading file: {str(e)}")
 
 
+@router.post("/batch")
+def upload_media_batch(request: Request, payload: dict, db: Session = Depends(get_db)):
+    user = authenticate_and_get_user(request)
+    files = payload.get("files", [])
+    media = create_media_batch(db, user.id, files)
+    return media
+
 @router.get('/presign')
 def get_presigned_url(
     request: Request,
@@ -260,3 +282,27 @@ def get_presigned_url(
         return {"upload_url": upload_url, "file_url": file_url}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error generating presigned URL: {str(e)}")
+    
+@router.post("/presign-batch", response_model=BatchPresignResponse)
+def get_batch_presigned_urls(
+    batch_request: BatchPresignRequest,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    clerk_user = authenticate_and_get_user(request)
+
+    if len(batch_request.file_names) != len(batch_request.file_types):
+        raise HTTPException(status_code=400, detail="file_names and file_types must match in length")
+
+    result_files = []
+
+    for file_name, file_type in zip(batch_request.file_names, batch_request.file_types):
+        object_key = f"{clerk_user.id}_{uuid.uuid4()}_{file_name}"
+        try:
+            upload_url = generate_presigned_put_url(object_key, expiration=3600, content_type=file_type)
+            file_url = get_object_url(object_key)
+            result_files.append({"upload_url": upload_url, "file_url": file_url})
+        except Exception as e:
+            raise HTTPException(status_code=500, detail=f"Error generating presigned URL: {str(e)}")
+
+    return {"files": result_files}

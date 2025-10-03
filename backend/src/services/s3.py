@@ -9,11 +9,11 @@ dotenv.load_dotenv()
 
 REGION_NAME = os.getenv("AWS_REGION", "ap-south-1")
 
-BUCKET_NAME = os.getenv("AWS_S3_BUCKET") or os.getenv("S3_BUCKET")
+BUCKET_NAME = os.getenv("AWS_S3_BUCKET") 
 
 
-AWS_ACCESS_KEY_ID = os.getenv("AWS_ACCESS_KEY_ID") or os.getenv("ACCESS_KEY") or os.getenv("AWS_ACCESS_KEY")
-AWS_SECRET_ACCESS_KEY = os.getenv("AWS_SECRET_ACCESS_KEY") or os.getenv("SECRET_ACCESS_KEY") or os.getenv("AWS_SECRET")
+AWS_ACCESS_KEY_ID =  os.getenv("ACCESS_KEY") 
+AWS_SECRET_ACCESS_KEY = os.getenv("SECRET_ACCESS_KEY") 
 
 
 def _create_s3_client():
@@ -74,7 +74,7 @@ def upload_fileobj_to_s3(fileobj, object_name: str, content_type: str = None):
     if s3_client is None:
         raise RuntimeError("S3 credentials or bucket not configured (AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY/AWS_S3_BUCKET)")
     try:
-        # fileobj may be a SpooledTemporaryFile or similar; ensure it's at start
+        
         try:
             fileobj.seek(0)
         except Exception:

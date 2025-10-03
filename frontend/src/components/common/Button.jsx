@@ -1,15 +1,23 @@
-import React from "react";
-import Button from "@mui/material/Button";
+import React from 'react';
 
-function CustomButton({ children }) {
+const Button = ({ children, variant = 'default', size = 'md', className = '', ...props }) => {
+  const base = 'inline-flex items-center justify-center rounded-md font-medium';
+  const variants = {
+    default: 'bg-primary text-white',
+    outline: 'border border-gray-200 bg-transparent',
+    ghost: 'bg-transparent'
+  };
+  const sizes = {
+    sm: 'px-3 py-1 text-sm',
+    md: 'px-4 py-2 text-base',
+    lg: 'px-6 py-3 text-lg'
+  };
+  const cls = `${base} ${variants[variant] || ''} ${sizes[size] || ''} ${className}`;
   return (
-    <Button
-      variant="contained"
-      sx={{ backgroundColor: "white", height: "10vh" }}
-    >
+    <button className={cls} {...props}>
       {children}
-    </Button>
+    </button>
   );
-}
+};
 
-export default CustomButton;
+export default Button;
