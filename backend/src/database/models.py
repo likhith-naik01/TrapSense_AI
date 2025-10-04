@@ -1,68 +1,53 @@
-from sqlalchemy import Column, Integer, String, DateTime, create_engine, Enum, ForeignKey, Float, Boolean
+from sqlalchemy import Column, String, DateTime, create_engine, ForeignKey, Float, Boolean, Text
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 from datetime import datetime
 
+# SQLite DB setup
 engine = create_engine("sqlite:///./test.db", connect_args={"check_same_thread": False}, echo=True)
-Base = declarative_base()  # helps in ORM to map classes to database tables
+Base = declarative_base()
 
 
 class User(Base):
     __tablename__ = "users"
 
     id = Column(String, primary_key=True)  # Clerk user_id (string now)
-    email = Column(String, unique=True)    # From Clerk profile
-    name = Column(String, nullable=False)  # Optional (for dashboard)
-    created_at = Column(DateTime, default=datetime.now)  # When first logged in
+    email = Column(String, unique=True, index=True)    # From Clerk profile
+    name = Column(String, nullable=True)               # Optional (for dashboard)
+    created_at = Column(DateTime, default=datetime.now)
 
 
 class Media(Base):
     __tablename__ = "media"
 
-    id = Column(String, primary_key=True)
-    user_id = Column(String, ForeignKey("users.id"))  # Who uploaded
-    file_url = Column(String)                         # Path/URL
-    file_type = Column(Enum("image", "video"))       # Type of media
-    status = Column(Enum("pending", "processed"))   # Processing status
+    id = Column(String, primary_key=True)               # File ID
+    user_id = Column(String, ForeignKey("users.id"))    # Who uploaded
+    file_url = Column(String, nullable=False)           # S3 path
+    file_type = Column(String)                          # "image" or "video"
     uploaded_at = Column(DateTime, default=datetime.now)
+
+    # YOLO outputs
+    classification = Column(String, nullable=True)      # "blank" | "non_blank"
+    confidence = Column(Float, nullable=True)           # confidence for classification
+    species = Column(String, nullable=True)             # optional, if detected
+    predictions = Column(Text, nullable=True)           # raw YOLO detections (JSON)
+
+    is_processed = Column(Boolean, default=False)       # Mark when YOLO done
+
+    # Optional location data
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
 
+# Create DB tables
+Base.metadata.create_all(engine)
 
-class Prediction(Base):
-    __tablename__ = "predictions"
-
-    id = Column(String, primary_key=True)
-    media_id = Column(String, ForeignKey("media.id"))  # Which file
-    species = Column(String)                           # e.g., "Elephant"
-    confidence = Column(Float)                          # e.g., 0.92
-    is_human = Column(Boolean, default=False)         # Flag for poaching
-    detected_at = Column(DateTime, default=datetime.now)
-
-
-class Alert(Base):
-    __tablename__ = "alerts"
-
-    id = Column(String, primary_key=True)
-    user_id = Column(String, ForeignKey("users.id"))
-    prediction_id = Column(String, ForeignKey("predictions.id"))
-    alert_type = Column(Enum("elephant", "poaching", "general"))
-    priority = Column(Enum("low", "medium", "high"))
-    message = Column(String)                           # e.g., "Elephant near farm!"
-    created_at = Column(DateTime, default=datetime.now)
-    resolved = Column(Boolean, default=False)
-    # Optional
-    # latitude = Column(Float)
-    # longitude = Column(Float)
-
-
-Base.metadata.create_all(engine)  # makes the python classes as tables in the database
+# DB Session
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def get_db():
     db = SessionLocal()
     try:
-        yield db  # only one session is created per request
+        yield db
     finally:
-        db.close()  # closing the session after the request is completed
+        db.close()

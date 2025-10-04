@@ -61,6 +61,20 @@ def get_object_url(object_name: str) -> str:
     return f"https://{BUCKET_NAME}.s3.{REGION_NAME}.amazonaws.com/{object_name}"
 
 
+async def download_file_from_s3(object_name: str) -> bytes:
+    """Download a file from S3 and return its bytes."""
+    s3_client = _create_s3_client()
+    if s3_client is None:
+        raise RuntimeError("S3 credentials or bucket not configured")
+    
+    try:
+        response = s3_client.get_object(Bucket=BUCKET_NAME, Key=object_name)
+        return response['Body'].read()
+    except ClientError as e:
+        if e.response['Error']['Code'] == 'NoSuchKey':
+            raise FileNotFoundError(f"File {object_name} not found in S3")
+        raise
+
 def upload_fileobj_to_s3(fileobj, object_name: str, content_type: str = None):
     """Upload a file-like object to S3 and return the object URL.
 

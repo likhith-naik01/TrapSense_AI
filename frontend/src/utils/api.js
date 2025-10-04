@@ -1,36 +1,65 @@
-import {useAuth} from "@clerk/clerk-react"
+import { useAuth } from '@clerk/clerk-react';
 
-export const useApi = () => {
-    const {getToken} = useAuth()
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api';
 
-    const makeRequest = async (endpoint, options = {}) => {
-        const token = await getToken()
-        // Build headers carefully: if caller passes a FormData body, do not set Content-Type so
-        // the browser can add the correct multipart boundary.
-        const headers = new Headers(options.headers || {});
-        // Only set JSON content type when body is not FormData and no Content-Type provided.
-        const bodyIsFormData = options.body instanceof FormData;
-        if (!bodyIsFormData && !headers.has('Content-Type')) {
-            headers.set('Content-Type', 'application/json');
+export function useApi() {
+  const { getToken } = useAuth();
+
+  const makeRequest = async (endpoint, options = {}) => {
+    try {
+      // Get auth token from Clerk
+      const token = await getToken();
+
+      // Prepare headers
+      const headers = {
+        'Content-Type': 'application/json',
+        ...options.headers,
+      };
+
+      // Add auth token if available
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      // Make the request
+      const response = await fetch(`${API_BASE_URL}/${endpoint}`, {
+        ...options,
+        headers,
+      });
+
+      // Handle non-OK responses
+      if (!response.ok) {
+        // Try to get error message from response
+        let errorMessage = `HTTP ${response.status}`;
+        let errorDetail = null;
+        
+        try {
+          const errorData = await response.json();
+          errorDetail = errorData.detail || errorData.message;
+          errorMessage = errorDetail || errorMessage;
+        } catch {
+          // If response is not JSON, use status text
+          errorMessage = response.statusText || errorMessage;
         }
-        // Always set Authorization header
-        headers.set('Authorization', `Bearer ${token}`);
 
-        const response = await fetch(`http://localhost:8000/api/${endpoint}`, {
-                ...options,
-                headers,
-            })
+        // Create error object with status and detail
+        const error = new Error(errorMessage);
+        error.status = response.status;
+        error.statusText = response.statusText;
+        error.detail = errorDetail;
+        throw error;
+      }
 
-        if (!response.ok) {
-            const errorData = await response.json().catch(() => null)
-            if (response.status === 429) {
-                throw new Error("Daily quota exceeded")
-            }
-            throw new Error(errorData?.detail || "An error occurred")
-        }
+      // Parse JSON response
+      const data = await response.json();
+      return data;
 
-        return response.json()
+    } catch (error) {
+      // Re-throw the error with context
+      console.error(`API Error [${endpoint}]:`, error);
+      throw error;
     }
+  };
 
-    return {makeRequest}
+  return { makeRequest };
 }

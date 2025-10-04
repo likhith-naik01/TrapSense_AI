@@ -1,42 +1,54 @@
-"""A way to talk to the database
+"""Database CRUD operations
 
- This file contains functions to interact with the database, such as creating and retrieving users, media, predictions, and alerts.  
-    """
+This file contains functions to interact with the database:
+- Users
+- Media (including YOLO predictions)
+"""
 
 from sqlalchemy.orm import Session
 from datetime import datetime
 from . import models
 import uuid
 
+
+# ---------------- Users ----------------
 def get_user_by_id(db: Session, user_id: str):
     return db.query(models.User).filter(models.User.id == user_id).first()
 
-def create_user(db: Session, user_id: str, email: str, name: str):
+
+def create_user(db: Session, user_id: str, email: str, name: str = None):
     db_user = models.User(id=user_id, email=email, name=name)
     db.add(db_user)
     db.commit()
     db.refresh(db_user)
     return db_user
 
-def create_media(db: Session, user_id: str, file_url: str, file_type: str, latitude: float = None, longitude: float = None):
-    # Ensure the media record has a unique string id
+
+# ---------------- Media ----------------
+def create_media(
+    db: Session,
+    user_id: str,
+    file_url: str,
+    file_type: str,
+    latitude: float = None,
+    longitude: float = None,
+):
     media_id = str(uuid.uuid4())
     db_media = models.Media(
         id=media_id,
         user_id=user_id,
         file_url=file_url,
         file_type=file_type,
-        status="pending",
         latitude=latitude,
-        longitude=longitude
+        longitude=longitude,
+        is_processed=False,
     )
     db.add(db_media)
     db.commit()
     db.refresh(db_media)
     return db_media
 
-#for batch creation of media records
-# for batch creation of media records
+
 def create_media_batch(db: Session, user_id: str, files: list):
     """
     files: list of dicts with keys ['file_url', 'file_type', 'latitude', 'longitude']
@@ -50,16 +62,14 @@ def create_media_batch(db: Session, user_id: str, files: list):
             user_id=user_id,
             file_url=f.get("file_url"),
             file_type=f.get("file_type"),
-            status="pending",
             latitude=f.get("latitude"),
-            longitude=f.get("longitude")
+            longitude=f.get("longitude"),
+            is_processed=False,
         )
         media_objects.append(media)
 
     db.add_all(media_objects)
     db.commit()
-
-    # refresh each to get defaults (timestamps etc.)
     for media in media_objects:
         db.refresh(media)
 
@@ -69,62 +79,58 @@ def create_media_batch(db: Session, user_id: str, files: list):
 def get_media_by_user(db: Session, user_id: str):
     return db.query(models.Media).filter(models.Media.user_id == user_id).all()
 
+
 def get_media_by_id(db: Session, media_id: str):
-    return db.query(models.Media).filter(models.Media.id == media_id).first()   
+    return db.query(models.Media).filter(models.Media.id == media_id).first()
 
-def create_prediction(db: Session, media_id: str, species: str, confidence: float, is_human=False):
-    pred_id = str(uuid.uuid4())
-    db_pred = models.Prediction(
-        id=pred_id,
-        media_id=media_id,
-        species=species,
-        confidence=confidence,
-        is_human=is_human
-    )
-    db.add(db_pred)
-    db.commit()
-    db.refresh(db_pred)
-    return db_pred
 
-def get_predictions_by_media(db: Session, media_id: str):
-    return db.query(models.Prediction).filter(models.Prediction.media_id == media_id).all()
-
-def get_prediction_by_id(db: Session, prediction_id: str):
-    return db.query(models.Prediction).filter(models.Prediction.id == prediction_id).first()
-
-def get_prediction_by_user(db: Session,user_id: str):
-    return db.query(models.Prediction).join(models.Media).filter(models.Media.user_id == user_id).all()
-
-def update_media_status(db: Session, media_id: str, status: str):
+def update_media_predictions(
+    db: Session,
+    media_id: str,
+    classification: str,
+    confidence: float,
+    species: str = None,
+    predictions: dict = None
+):
+    """
+    Update a media record with YOLO predictions + metadata.
+    """
+    import json
     media = db.query(models.Media).filter(models.Media.id == media_id).first()
     if media:
-        media.status = status
+        media.classification = classification
+        media.confidence = confidence
+        media.species = species
+        media.predictions = json.dumps(predictions) if predictions else None
+        media.is_processed = True
         db.commit()
         db.refresh(media)
     return media
 
-def create_alert(db: Session, user_id: str, prediction_id: str, alert_type: str, priority: str, message: str):
-    alert_id = str(uuid.uuid4())
-    db_alert = models.Alert(
-        id=alert_id,
-        user_id=user_id,
-        prediction_id=prediction_id,
-        alert_type=alert_type,
-        priority=priority,
-        message=message
-    )
-    db.add(db_alert)
-    db.commit()
-    db.refresh(db_alert)
-    return db_alert
 
-def get_active_alerts(db: Session, user_id: str):
-    return db.query(models.Alert).filter(models.Alert.user_id == user_id, models.Alert.resolved == False).all()
+def get_predictions_by_media(db: Session, media_id: str):
+    """
+    Fetch YOLO predictions + metadata for a given media_id.
+    """
+    media = db.query(models.Media).filter(models.Media.id == media_id).first()
+    if not media:
+        return None
+    
+    import json
+    
+    # Parse predictions if it's a string
+    predictions_data = media.predictions
+    if isinstance(predictions_data, str):
+        try:
+            predictions_data = json.loads(predictions_data)
+        except:
+            predictions_data = None
+    
+    return {
+        "media_id": media.id,
+        "classification": media.classification,
+        "confidence": media.confidence,
+        "species": media.species,
+        "predictions": predictions_data
+    }
 
-def mark_alert_resolved(db: Session, alert_id: str):
-    alert = db.query(models.Alert).filter(models.Alert.id == alert_id).first()
-    if alert:
-        alert.resolved = True
-        db.commit()
-        db.refresh(alert)
-    return alert

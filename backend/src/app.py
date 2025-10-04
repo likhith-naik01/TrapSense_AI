@@ -1,9 +1,9 @@
-from fastapi import FastAPI,Request,Response
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from src.routes import media,users,predictions,alerts   
+from src.routes import routes
 
 
-app=FastAPI()
+app = FastAPI()
 
 
 app.add_middleware(
@@ -15,11 +15,9 @@ app.add_middleware(
 )
 
 
-# Include your router
-app.include_router(media.router, prefix="/api/media")
-app.include_router(users.router, prefix="/api/users")
-app.include_router(alerts.router, prefix="/api/alerts")
-app.include_router(predictions.router, prefix="/api/predictions")
+# Include your router - all endpoints are in routes.router
+app.include_router(routes.router, prefix="/api")
+
 
 # Optional: root route for testing
 @app.get("/")
