@@ -1,43 +1,17 @@
 import React, { useState, useRef } from "react";
 import {
-  Box,
-  Button,
-  Typography,
-  List,
-  ListItem,
-  ListItemText,
-  IconButton,
-  Collapse,
-  Chip,
-  Paper,
-} from "@mui/material";
-import {
   FolderOpen,
   ExpandMore,
   ExpandLess,
   Image as ImageIcon,
   Close,
 } from "@mui/icons-material";
-import { styled } from "@mui/material/styles";
-
-const VisuallyHiddenInput = styled("input")({
-  clip: "rect(0 0 0 0)",
-  clipPath: "inset(50%)",
-  height: 1,
-  overflow: "hidden",
-  position: "absolute",
-  bottom: 0,
-  left: 0,
-  whiteSpace: "nowrap",
-  width: 1,
-});
 
 function FolderUpload({ onFolderSelect, onClear, disabled = false }) {
   const [folderStructure, setFolderStructure] = useState(null);
   const [expandedFolders, setExpandedFolders] = useState(new Set());
   const fileInputRef = useRef(null);
 
-  // Parse files into folder structure
   const parseFilesToStructure = (files) => {
     const structure = {
       name: "root",
@@ -49,21 +23,16 @@ function FolderUpload({ onFolderSelect, onClear, disabled = false }) {
     };
 
     files.forEach((file) => {
-      // Get relative path from webkitRelativePath
       const path = file.webkitRelativePath || file.name;
       const parts = path.split("/");
       const fileName = parts[parts.length - 1];
       const folderPath = parts.slice(0, -1);
 
-      // Skip non-image files
-      if (!file.type.startsWith("image/")) {
-        return;
-      }
+      if (!file.type.startsWith("image/")) return;
 
       structure.totalFiles++;
       structure.totalSize += file.size;
 
-      // Navigate/create folder structure
       let currentLevel = structure;
       folderPath.forEach((folderName, index) => {
         if (!currentLevel.folders[folderName]) {
@@ -81,7 +50,6 @@ function FolderUpload({ onFolderSelect, onClear, disabled = false }) {
         currentLevel.totalSize += file.size;
       });
 
-      // Add file to the deepest folder
       currentLevel.files.push({
         name: fileName,
         path: path,
@@ -96,16 +64,14 @@ function FolderUpload({ onFolderSelect, onClear, disabled = false }) {
 
   const handleFolderSelect = (event) => {
     const files = Array.from(event.target.files);
-    if (files.length === 0) return;
+    if (!files.length) return;
 
     const structure = parseFilesToStructure(files);
     setFolderStructure(structure);
 
-    // Auto-expand root folders
     const rootFolders = Object.keys(structure.folders);
     setExpandedFolders(new Set(rootFolders.map((f) => structure.folders[f].path)));
 
-    // Pass the structure and files to parent
     if (onFolderSelect) {
       onFolderSelect({
         structure,
@@ -116,23 +82,16 @@ function FolderUpload({ onFolderSelect, onClear, disabled = false }) {
 
   const toggleFolder = (path) => {
     const newExpanded = new Set(expandedFolders);
-    if (newExpanded.has(path)) {
-      newExpanded.delete(path);
-    } else {
-      newExpanded.add(path);
-    }
+    if (newExpanded.has(path)) newExpanded.delete(path);
+    else newExpanded.add(path);
     setExpandedFolders(newExpanded);
   };
 
   const handleClear = () => {
     setFolderStructure(null);
     setExpandedFolders(new Set());
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-    if (onClear) {
-      onClear();
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    if (onClear) onClear();
   };
 
   const renderFolder = (folder, level = 0) => {
@@ -141,104 +100,102 @@ function FolderUpload({ onFolderSelect, onClear, disabled = false }) {
     const hasFiles = folder.files.length > 0;
 
     return (
-      <Box key={folder.path}>
+      <div key={folder.path}>
         {folder.name !== "root" && (
-          <ListItem
-            sx={{
-              pl: level * 3,
-              cursor: hasSubfolders || hasFiles ? "pointer" : "default",
-              "&:hover": { bgcolor: "action.hover" },
-            }}
+          <div
+            className={`flex items-center pl-${level * 3} py-1 cursor-pointer hover:bg-gray-100`}
             onClick={() => (hasSubfolders || hasFiles) && toggleFolder(folder.path)}
           >
-            <FolderOpen sx={{ mr: 1, color: "warning.main" }} />
-            <ListItemText
-              primary={folder.name}
-              secondary={`${folder.totalFiles} images • ${(folder.totalSize / 1024).toFixed(1)} KB`}
-            />
-            {(hasSubfolders || hasFiles) &&
-              (isExpanded ? <ExpandLess /> : <ExpandMore />)}
-          </ListItem>
+            <FolderOpen className="text-yellow-500 mr-2" />
+            <div className="flex-1">
+              <div className="font-medium text-gray-800">{folder.name}</div>
+              <div className="text-xs text-gray-500">
+                {folder.totalFiles} images • {(folder.totalSize / 1024).toFixed(1)} KB
+              </div>
+            </div>
+            {hasSubfolders || hasFiles ? (
+              isExpanded ? <ExpandLess /> : <ExpandMore />
+            ) : null}
+          </div>
         )}
 
-        <Collapse in={folder.name === "root" || isExpanded} timeout="auto">
-          {/* Render subfolders */}
-          {hasSubfolders &&
-            Object.values(folder.folders).map((subfolder) =>
-              renderFolder(subfolder, level + 1)
-            )}
-
-          {/* Render files */}
-          {hasFiles &&
-            folder.files.map((file) => (
-              <ListItem key={file.path} sx={{ pl: (level + 1) * 3 }}>
-                <ImageIcon sx={{ mr: 1, fontSize: 16, color: "action.active" }} />
-                <ListItemText
-                  primary={file.name}
-                  secondary={`${(file.size / 1024).toFixed(1)} KB`}
-                  primaryTypographyProps={{ variant: "body2" }}
-                  secondaryTypographyProps={{ variant: "caption" }}
-                />
-              </ListItem>
-            ))}
-        </Collapse>
-      </Box>
+        {(folder.name === "root" || isExpanded) && (
+          <div className="pl-3">
+            {hasSubfolders &&
+              Object.values(folder.folders).map((subfolder) =>
+                renderFolder(subfolder, level + 1)
+              )}
+            {hasFiles &&
+              folder.files.map((file) => (
+                <div
+                  key={file.path}
+                  className={`flex items-center pl-${level + 1} py-1`}
+                >
+                  <ImageIcon className="text-gray-400 mr-2 text-sm" />
+                  <div className="flex-1">
+                    <div className="text-sm text-gray-700">{file.name}</div>
+                    <div className="text-xs text-gray-500">
+                      {(file.size / 1024).toFixed(1)} KB
+                    </div>
+                  </div>
+                </div>
+              ))}
+          </div>
+        )}
+      </div>
     );
   };
 
   return (
-    <Box>
-      <Box display="flex" alignItems="center" gap={2}>
-        <Button
-          component="label"
-          variant="outlined"
-          startIcon={<FolderOpen />}
-          disabled={disabled}
+    <div>
+      <div className="flex items-center gap-2 mb-2">
+        <label
+          className={`flex items-center gap-2 border border-gray-300 px-3 py-1 rounded cursor-pointer ${
+            disabled ? "opacity-50 cursor-not-allowed" : ""
+          }`}
         >
-          Select Folder
-          <VisuallyHiddenInput
+          <FolderOpen />
+          <span>Select Folder</span>
+          <input
             ref={fileInputRef}
             type="file"
             webkitdirectory="true"
             directory="true"
             multiple
             onChange={handleFolderSelect}
+            className="hidden"
             disabled={disabled}
           />
-        </Button>
+        </label>
 
         {folderStructure && (
-          <Chip
-            label={`${folderStructure.totalFiles} images selected`}
-            color="primary"
-            variant="outlined"
-            onDelete={handleClear}
-          />
+          <div
+            className="px-2 py-1 border border-blue-500 rounded text-blue-600 cursor-pointer"
+            onClick={handleClear}
+          >
+            {folderStructure.totalFiles} images selected &times;
+          </div>
         )}
-      </Box>
+      </div>
 
       {folderStructure && folderStructure.totalFiles > 0 && (
-        <Paper variant="outlined" sx={{ mt: 2, maxHeight: 400, overflow: "auto" }}>
-          <Box p={2}>
-            <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
-              <Typography variant="subtitle2">Folder Structure:</Typography>
-              <IconButton size="small" onClick={handleClear}>
-                <Close fontSize="small" />
-              </IconButton>
-            </Box>
-            <List dense disablePadding>
-              {renderFolder(folderStructure)}
-            </List>
-          </Box>
-        </Paper>
+        <div className="border border-gray-300 rounded p-2 max-h-96 overflow-auto">
+          <div className="flex justify-between items-center mb-2">
+            <span className="text-sm font-semibold">Folder Structure:</span>
+            <button onClick={handleClear}>
+              <Close fontSize="small" />
+            </button>
+          </div>
+          <div>{renderFolder(folderStructure)}</div>
+        </div>
       )}
 
       {folderStructure && folderStructure.totalFiles === 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+        <div className="text-sm text-gray-500 mt-2">
           No image files found in the selected folder.
-        </Typography>
+        </div>
       )}
-    </Box>
+    </div>
   );
 }
 

@@ -1,0 +1,61 @@
+/* Home.css */
+
+/* Hero Section */
+.home-hero {
+  @apply relative py-24 md:pb-32 lg:pb-36 lg:pt-72 overflow-hidden;
+}
+
+.home-hero h1 {
+  @apply mt-8 text-5xl md:text-6xl lg:mt-16 xl:text-7xl font-bold text-gray-900;
+}
+
+.home-hero p {
+  @apply mt-8 text-lg text-gray-700 max-w-2xl;
+}
+
+/* Hero Buttons */
+.home-hero .btn {
+  @apply h-12 rounded-full text-base px-5;
+}
+
+.home-hero .btn-primary {
+  @apply bg-green-700 text-white hover:bg-green-800;
+}
+
+.home-hero .btn-ghost {
+  @apply bg-transparent border border-gray-300 hover:bg-gray-100;
+}
+
+/* Partners / Logos */
+.partners-section p {
+  @apply text-sm text-gray-500 text-right;
+}
+
+/* Feature Cards */
+.features-section {
+  @apply py-20 lg:py-32 bg-gray-100/50;
+}
+
+.features-section h2 {
+  @apply text-3xl md:text-5xl font-bold mb-4 text-center;
+}
+
+.features-section p {
+  @apply text-lg text-gray-700 max-w-2xl mx-auto;
+}
+
+.feature-card {
+  @apply bg-white rounded-2xl p-6 border shadow-sm hover:shadow-md transition-shadow;
+}
+
+.feature-card .icon {
+  @apply w-12 h-12 rounded-lg flex items-center justify-center mb-4 text-green-700 bg-green-100;
+}
+
+.feature-card h3 {
+  @apply text-xl font-semibold mb-2;
+}
+
+.feature-card p {
+  @apply text-gray-600;
+}

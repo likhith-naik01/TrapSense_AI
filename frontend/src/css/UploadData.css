@@ -1,0 +1,42 @@
+/* UploadData.css */
+
+/* Tabs */
+.upload-tabs {
+  @apply border-b border-gray-200;
+}
+
+/* File / Folder Upload Buttons */
+.upload-button {
+  @apply flex items-center gap-2 px-4 py-2 rounded-md bg-green-700 text-white hover:bg-green-800 transition;
+}
+
+.upload-clear {
+  @apply px-4 py-2 rounded-md border border-gray-300 text-gray-700 hover:bg-gray-100 transition;
+}
+
+/* File Previews */
+.file-preview {
+  @apply relative border border-gray-300 rounded p-2 flex items-center gap-2 bg-white;
+}
+
+.file-preview img {
+  @apply w-32 h-32 object-contain rounded border;
+}
+
+.file-preview .error-box {
+  @apply hidden w-32 h-32 flex items-center justify-center bg-gray-200 text-gray-500 border rounded;
+}
+
+/* Uploaded Files */
+.uploaded-file-card {
+  @apply p-2 bg-white rounded border border-gray-200;
+}
+
+.uploaded-file-card img {
+  @apply w-full max-h-60 object-contain rounded border border-gray-200;
+}
+
+/* Prediction display wrapper */
+.prediction-wrapper {
+  @apply flex flex-col gap-2;
+}

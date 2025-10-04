@@ -5,7 +5,7 @@ import ClerkProviderPage from './auth/ClerkProviderPage'
 import AuthenticationPage from './auth/AuthenticationPage'
 import Layout from './components/layout/Layout'
 import UploadData from './pages/UploadData'
-
+import Dashboard from './pages/Dashboard'
 
 function App() {
   
@@ -19,6 +19,7 @@ function App() {
           <Route element={<Layout/>}>
             <Route path='/' element={<Home/>}/>
             <Route path='/upload' element={<UploadData/>}/>
+            <Route path='/dashboard' element={<Dashboard/>}/>
           </Route>
         </Routes>
       

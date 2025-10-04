@@ -1,18 +1,23 @@
+/* index.css - global styles and Tailwind v4 import */
+@import "tailwindcss";
+
+/* Custom global variables */
 :root {
-  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  --primary-color: #1B512D;
+  --error-color: #dc2626;
+  --text-color: #1f2937;
+  --bg-color: #f3f4f6;
+  --border-color: #e5e7eb;
 }
 
 body {
   margin: 0;
-  min-width: 320px;
+  padding: 0;
   min-height: 100vh;
-  background: linear-gradient(180deg, #fbfefb, #f6fff6);
-  color: #07241a;
+  font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  color: var(--text-color);
+  background-color: var(--bg-color);
 }
 
 button {
@@ -27,16 +32,16 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* Slider helper classes */
 .slider-container {
   overflow: hidden;
-  width: 100%; /* or fixed width */
+  width: 100%;
   display: flex;
   align-items: center;
 }
 
 .slider-content {
   display: flex;
-  flex-direction: row;
-  gap: 16px; /* spacing between icons */
-  white-space: nowrap; /* prevent wrapping */
+  gap: 16px;
+  white-space: nowrap;
 }

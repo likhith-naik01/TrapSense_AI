@@ -1,179 +1,170 @@
-import React from 'react';
-import { Box, Typography, CircularProgress, Chip, Divider, Paper } from '@mui/material';
-import { CheckCircle, Cancel, Error as ErrorIcon } from '@mui/icons-material';
+import React from "react";
+import {
+  CheckCircle,
+  Cancel,
+  Error as ErrorIcon,
+} from "@mui/icons-material"; // Keeping icons as-is
 
 function PredictionDisplay({ prediction, loading }) {
-  // Debug: Log what we receive
   React.useEffect(() => {
-    if (prediction) {
-      console.log('PredictionDisplay received:', prediction);
-    }
+    if (prediction) console.log("PredictionDisplay received:", prediction);
   }, [prediction]);
 
-  // Loading state
   if (loading) {
     return (
-      <Paper elevation={0} sx={{ p: 2, bgcolor: 'grey.50' }}>
-        <Box display="flex" flexDirection="column" alignItems="center" gap={2}>
-          <CircularProgress size={40} />
-          <Typography variant="body2" color="text.secondary">
-            Processing image...
-          </Typography>
-        </Box>
-      </Paper>
+      <div className="p-4 bg-gray-50 rounded-md flex flex-col items-center gap-2">
+        <div className="animate-spin rounded-full border-4 border-gray-300 border-t-4 border-t-blue-500 h-10 w-10" />
+        <span className="text-gray-500 text-sm">Processing image...</span>
+      </div>
     );
   }
 
-  // No prediction yet
   if (!prediction) {
     return (
-      <Paper elevation={0} sx={{ p: 2, bgcolor: 'grey.50' }}>
-        <Typography variant="body2" color="text.secondary">
-          Waiting for predictions...
-        </Typography>
-      </Paper>
+      <div className="p-4 bg-gray-50 rounded-md">
+        <span className="text-gray-500 text-sm">Waiting for predictions...</span>
+      </div>
     );
   }
 
-  // Extract data - handle various formats
-  const classification = prediction.classification || 'unknown';
+  const classification = prediction.classification || "unknown";
   const confidence = prediction.confidence || 0;
-  const species = prediction.species || '';
+  const species = prediction.species || "";
   const predictions = prediction.predictions || [];
 
-  // Parse species if it's a string
-  const speciesList = typeof species === 'string' 
-    ? species.split(',').filter(Boolean)
-    : Array.isArray(species) ? species : [];
+  const speciesList =
+    typeof species === "string"
+      ? species.split(",").filter(Boolean)
+      : Array.isArray(species)
+      ? species
+      : [];
 
-  // Parse predictions if it's a string
-  const predictionsList = typeof predictions === 'string'
-    ? (() => {
-        try {
-          return JSON.parse(predictions);
-        } catch {
-          return [];
-        }
-      })()
-    : Array.isArray(predictions) ? predictions : [];
+  const predictionsList =
+    typeof predictions === "string"
+      ? (() => {
+          try {
+            return JSON.parse(predictions);
+          } catch {
+            return [];
+          }
+        })()
+      : Array.isArray(predictions)
+      ? predictions
+      : [];
 
-  const isBlank = classification === 'blank';
-  const isNonBlank = classification === 'non-blank';
-  const isError = classification === 'error';
+  const isBlank = classification === "blank";
+  const isNonBlank = classification === "non-blank";
+  const isError = classification === "error";
 
   return (
-    <Paper elevation={0} sx={{ p: 2, bgcolor: 'grey.50' }}>
+    <div className="p-4 bg-gray-50 rounded-md">
       {/* Error state */}
       {isError && (
-        <Box display="flex" alignItems="center" gap={1} color="error.main">
+        <div className="flex items-center gap-1 text-red-600 font-semibold">
           <ErrorIcon />
-          <Typography variant="subtitle2">
-            Processing Error
-          </Typography>
-        </Box>
+          <span>Processing Error</span>
+        </div>
       )}
 
       {/* Classification Result */}
       {!isError && (
         <>
-          <Box display="flex" alignItems="center" gap={1} mb={2}>
-            {isBlank && <Cancel color="disabled" fontSize="large" />}
-            {isNonBlank && <CheckCircle color="success" fontSize="large" />}
-            <Box>
-              <Typography variant="h6" fontWeight="bold">
-                {isBlank ? 'Blank Image' : 'Animal Detected'}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
+          <div className="flex items-center gap-2 mb-2">
+            {isBlank && <Cancel className="text-gray-400 text-2xl" />}
+            {isNonBlank && <CheckCircle className="text-green-500 text-2xl" />}
+            <div>
+              <div className="font-bold text-gray-800 text-lg">
+                {isBlank ? "Blank Image" : "Animal Detected"}
+              </div>
+              <div className="text-gray-500 text-sm">
                 Confidence: {(confidence * 100).toFixed(1)}%
-              </Typography>
-            </Box>
-          </Box>
+              </div>
+            </div>
+          </div>
 
           {/* Species Detected */}
           {isNonBlank && speciesList.length > 0 && (
             <>
-              <Divider sx={{ my: 2 }} />
-              <Box>
-                <Typography variant="subtitle2" gutterBottom fontWeight="bold">
-                  Species Detected:
-                </Typography>
-                <Box display="flex" flexWrap="wrap" gap={1}>
+              <hr className="my-2 border-gray-300" />
+              <div>
+                <div className="font-semibold text-sm mb-1">Species Detected:</div>
+                <div className="flex flex-wrap gap-1">
                   {speciesList.map((sp, idx) => (
-                    <Chip 
+                    <span
                       key={idx}
-                      label={sp.trim()}
-                      color="primary"
-                      size="medium"
-                    />
+                      className="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs"
+                    >
+                      {sp.trim()}
+                    </span>
                   ))}
-                </Box>
-              </Box>
+                </div>
+              </div>
             </>
           )}
 
           {/* Detection Details */}
           {isNonBlank && predictionsList.length > 0 && (
             <>
-              <Divider sx={{ my: 2 }} />
-              <Box>
-                <Typography variant="subtitle2" gutterBottom fontWeight="bold">
+              <hr className="my-2 border-gray-300" />
+              <div>
+                <div className="font-semibold text-sm mb-1">
                   Detections ({predictionsList.length}):
-                </Typography>
-                <Box display="flex" flexDirection="column" gap={1.5} mt={1}>
+                </div>
+                <div className="flex flex-col gap-2 mt-1">
                   {predictionsList.map((det, idx) => (
-                    <Paper 
-                      key={idx} 
-                      elevation={1}
-                      sx={{ 
-                        p: 1.5,
-                        bgcolor: 'white',
-                        border: '1px solid',
-                        borderColor: 'grey.300'
-                      }}
+                    <div
+                      key={idx}
+                      className="p-2 bg-white border border-gray-300 rounded flex justify-between items-center flex-col gap-1"
                     >
-                      <Box display="flex" justifyContent="space-between" alignItems="center" mb={0.5}>
-                        <Typography variant="body1" fontWeight="medium">
-                          {det.class_name || 'Unknown'}
-                        </Typography>
-                        <Chip 
-                          label={`${((det.confidence || 0) * 100).toFixed(1)}%`}
-                          size="small"
-                          color={(det.confidence || 0) > 0.7 ? 'success' : 'default'}
-                        />
-                      </Box>
+                      <div className="flex justify-between w-full">
+                        <span className="font-medium text-gray-700">
+                          {det.class_name || "Unknown"}
+                        </span>
+                        <span
+                          className={`text-xs px-2 py-0.5 rounded ${
+                            (det.confidence || 0) > 0.7
+                              ? "bg-green-100 text-green-700"
+                              : "bg-gray-100 text-gray-700"
+                          }`}
+                        >
+                          {((det.confidence || 0) * 100).toFixed(1)}%
+                        </span>
+                      </div>
                       {det.bbox && (
-                        <Typography variant="caption" color="text.secondary">
-                          Box: [{(det.bbox || []).map(v => (typeof v === 'number' ? v.toFixed(1) : v)).join(', ')}]
-                        </Typography>
+                        <div className="text-gray-500 text-xs">
+                          Box: [{(det.bbox || [])
+                            .map((v) =>
+                              typeof v === "number" ? v.toFixed(1) : v
+                            )
+                            .join(", ")}]
+                        </div>
                       )}
-                    </Paper>
+                    </div>
                   ))}
-                </Box>
-              </Box>
+                </div>
+              </div>
             </>
           )}
 
-          {/* No detections for non-blank */}
+          {/* No detections */}
           {isNonBlank && predictionsList.length === 0 && (
             <>
-              <Divider sx={{ my: 2 }} />
-              <Typography variant="body2" color="text.secondary">
+              <hr className="my-2 border-gray-300" />
+              <div className="text-gray-500 text-sm">
                 No specific objects detected, but image is not blank.
-              </Typography>
+              </div>
             </>
           )}
         </>
       )}
 
-      {/* Debug info (remove in production) */}
-      {process.env.NODE_ENV === 'development' && (
-        <Box mt={2} p={1} bgcolor="grey.100" borderRadius={1}>
-          <Typography variant="caption" component="pre" sx={{ fontSize: '10px', overflow: 'auto' }}>
-            {JSON.stringify(prediction, null, 2)}
-          </Typography>
-        </Box>
+      {/* Debug info */}
+      {process.env.NODE_ENV === "development" && (
+        <div className="mt-2 p-2 bg-gray-100 rounded text-xs overflow-auto">
+          <pre>{JSON.stringify(prediction, null, 2)}</pre>
+        </div>
       )}
-    </Paper>
+    </div>
   );
 }
 

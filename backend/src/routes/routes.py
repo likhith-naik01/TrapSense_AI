@@ -5,6 +5,11 @@ from typing import List, Optional
 from datetime import datetime
 import uuid
 import logging
+from fastapi.responses import StreamingResponse
+import io
+import csv
+import zipfile
+import requests  # For downloading images from S3
 
 # Local imports
 from ..database.db import (
@@ -81,6 +86,8 @@ class PredictionUpdate(BaseModel):
     confidence: float
     species: Optional[str] = None
     predictions: Optional[dict] = None
+
+
 
 # ------------------ Background Tasks ------------------
 
@@ -304,3 +311,269 @@ def trigger_processing(
     logger.info(f"Manually triggered processing for media {media_id}")
     
     return {"message": "Processing triggered", "media_id": media_id}
+
+
+# Add these endpoints to your routes.py (after the existing prediction routes)
+
+# ------------------ Export Routes ------------------
+@router.get("/media/non-blank")
+def get_non_blank_media(request: Request, db: Session = Depends(get_db)):
+    """Get all non-blank media for the current user"""
+    clerk_user = authenticate_and_get_user(request)
+    
+    from ..database import models
+    # Query only non-blank, processed media
+    media = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.is_processed == True,
+        models.Media.classification == "non-blank"
+    ).order_by(models.Media.uploaded_at.desc()).all()
+    
+    return media
+
+@router.get("/media/export/csv")
+def export_non_blank_csv(request: Request, db: Session = Depends(get_db)):
+    """Export non-blank media metadata as CSV"""
+    clerk_user = authenticate_and_get_user(request)
+    
+    from ..database import models
+    import json
+    
+    # Get non-blank media
+    media = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.is_processed == True,
+        models.Media.classification == "non-blank"
+    ).all()
+    
+    # Create CSV in memory
+    output = io.StringIO()
+    writer = csv.writer(output)
+    
+    # Write header
+    writer.writerow([
+        "Media ID",
+        "Filename",
+        "Species",
+        "Confidence",
+        "Detection Count",
+        "File URL",
+        "Folder Path",
+        "Uploaded At",
+        "Latitude",
+        "Longitude"
+    ])
+    
+    # Write data
+    for m in media:
+        predictions = json.loads(m.predictions) if m.predictions else []
+        detection_count = len(predictions) if isinstance(predictions, list) else 0
+        
+        filename = m.file_url.split('/')[-1]
+        
+        writer.writerow([
+            m.id,
+            filename,
+            m.species or "",
+            f"{m.confidence * 100:.2f}%" if m.confidence else "",
+            detection_count,
+            m.file_url,
+            m.folder_path or "",
+            m.uploaded_at.isoformat(),
+            m.latitude or "",
+            m.longitude or ""
+        ])
+    
+    # Return as downloadable CSV
+    output.seek(0)
+    return StreamingResponse(
+        io.BytesIO(output.getvalue().encode()),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename=non_blank_images_{datetime.now().strftime('%Y%m%d')}.csv"
+        }
+    )
+
+@router.get("/media/export/summary")
+def get_export_summary(request: Request, db: Session = Depends(get_db)):
+    """Get summary statistics for export"""
+    clerk_user = authenticate_and_get_user(request)
+    
+    from ..database import models
+    
+    total_media = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id
+    ).count()
+    
+    non_blank = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.classification == "non-blank"
+    ).count()
+    
+    blank = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.classification == "blank"
+    ).count()
+    
+    processing = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.is_processed == False
+    ).count()
+    
+    # Get unique species
+    species_list = db.query(models.Media.species).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.species != None
+    ).distinct().all()
+    
+    unique_species = set()
+    for (s,) in species_list:
+        if s:
+            unique_species.update(s.split(','))
+    
+    return {
+        "total_images": total_media,
+        "non_blank": non_blank,
+        "blank": blank,
+        "processing": processing,
+        "unique_species": sorted(list(unique_species)),
+        "species_count": len(unique_species)
+    }
+
+# ------------------ Folder Routes ------------------
+
+@router.get("/media/folder/{folder_path:path}")
+def get_media_by_folder(
+    folder_path: str,
+    request: Request,
+    db: Session = Depends(get_db)
+):
+    """Get all media from a specific folder path"""
+    clerk_user = authenticate_and_get_user(request)
+    
+    from ..database import models
+    
+    # Query media with file_url containing the folder path
+    media = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.file_url.like(f"%{folder_path}%")
+    ).order_by(models.Media.uploaded_at.desc()).all()
+    
+    return media
+
+@router.get("/media/folders")
+def list_user_folders(request: Request, db: Session = Depends(get_db)):
+    """List all unique folder paths for the user"""
+    clerk_user = authenticate_and_get_user(request)
+    
+    from ..database import models
+    
+    # Get all media for the user
+    all_media = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id
+    ).all()
+    
+    # Extract unique folder paths
+    folders = set()
+    for media in all_media:
+        if media.folder_path:
+            # Get parent folders
+            parts = media.folder_path.split('/')
+            for i in range(1, len(parts) + 1):
+                folder = '/'.join(parts[:i])
+                if folder:
+                    folders.add(folder)
+    
+    return {
+        "folders": sorted(list(folders)),
+        "total_count": len(folders)
+    }
+    
+
+@router.get("/media/export/zip")
+def export_non_blank_zip(request: Request, db: Session = Depends(get_db)):
+    """
+    Export all non-blank images for the current user as a ZIP.
+    Organizes images by species folder (if available) or preserves folder structure.
+    Includes metadata.csv in the ZIP.
+    """
+    from ..database import models
+    clerk_user = authenticate_and_get_user(request)
+
+    # Query all non-blank, processed media
+    media_items = db.query(models.Media).filter(
+        models.Media.user_id == clerk_user.id,
+        models.Media.is_processed == True,
+        models.Media.classification == "non-blank"
+    ).all()
+
+    if not media_items:
+        return {"detail": "No non-blank media found"}
+
+    # Create in-memory ZIP
+    zip_buffer = io.BytesIO()
+    with zipfile.ZipFile(zip_buffer, mode="w", compression=zipfile.ZIP_DEFLATED) as zip_file:
+        # Prepare metadata.csv
+        metadata_io = io.StringIO()
+        writer = csv.writer(metadata_io)
+        writer.writerow([
+            "Media ID", "Filename", "Species", "Confidence",
+            "Detection Count", "File URL", "Folder Path", "Uploaded At",
+            "Latitude", "Longitude"
+        ])
+
+        for media in media_items:
+            # Write metadata
+            predictions = []
+            if media.predictions:
+                import json
+                try:
+                    predictions = json.loads(media.predictions)
+                except:
+                    predictions = []
+            detection_count = len(predictions) if isinstance(predictions, list) else 0
+
+            filename = media.file_url.split("/")[-1]
+
+            writer.writerow([
+                media.id,
+                filename,
+                media.species or "",
+                f"{media.confidence*100:.2f}%" if media.confidence else "",
+                detection_count,
+                media.file_url,
+                media.folder_path or "",
+                media.uploaded_at.isoformat(),
+                media.latitude or "",
+                media.longitude or ""
+            ])
+
+            # Determine folder inside ZIP
+            if media.species:
+                # If multiple species, pick first as folder
+                species_folder = media.species.split(",")[0].strip()
+                zip_path = f"{species_folder}/{filename}"
+            elif media.folder_path:
+                zip_path = f"{media.folder_path}/{filename}"
+            else:
+                zip_path = filename
+
+            # Download file from S3
+            try:
+                response = requests.get(media.file_url)
+                response.raise_for_status()
+                zip_file.writestr(zip_path, response.content)
+            except Exception as e:
+                print(f"Failed to download {media.file_url}: {e}")
+
+        # Add metadata.csv
+        zip_file.writestr("metadata.csv", metadata_io.getvalue())
+
+    zip_buffer.seek(0)
+    filename_zip = f"non_blank_images_{datetime.now().strftime('%Y%m%d')}.zip"
+
+    return StreamingResponse(
+        zip_buffer,
+        media_type="application/zip",
+        headers={"Content-Disposition": f"attachment; filename={filename_zip}"}
+    )
