@@ -43,6 +43,7 @@ class UserResponse(BaseModel):
 # Media
 class MediaCreate(BaseModel):
     file_url: str
+    folder_path: Optional[str] = None
     latitude: Optional[float] = None
     longitude: Optional[float] = None
 
@@ -51,6 +52,7 @@ class MediaResponse(BaseModel):
     user_id: str
     file_url: str
     file_type: str
+    folder_path: Optional[str] = None
     latitude: Optional[float]
     longitude: Optional[float]
     uploaded_at: datetime
@@ -59,6 +61,9 @@ class MediaResponse(BaseModel):
     species: Optional[str] = None
     class Config:
         from_attributes = True
+class BatchPresignFile(BaseModel):
+    file_name: str
+    folder_path: Optional[str] = None
 
 class BatchPresignRequest(BaseModel):
     file_names: List[str]
@@ -171,11 +176,32 @@ def get_presigned_url(file_name: str, request: Request):
 def get_batch_presigned_urls(batch_request: BatchPresignRequest, request: Request):
     clerk_user = authenticate_and_get_user(request)
     result_files = []
+    
     for file_name in batch_request.file_names:
-        object_key = f"{clerk_user.id}_{uuid.uuid4()}_{file_name}"
-        upload_url = generate_presigned_put_url(object_key, expiration=3600, content_type="image/jpeg")
+        # Keep the folder structure in the S3 key
+        # file_name could be "folder1/folder2/image.jpg"
+        object_key = f"{clerk_user.id}/{file_name}"
+        
+        # Determine content type from file extension
+        content_type = "image/jpeg"  # default
+        if file_name.lower().endswith('.png'):
+            content_type = "image/png"
+        elif file_name.lower().endswith('.jpg') or file_name.lower().endswith('.jpeg'):
+            content_type = "image/jpeg"
+        elif file_name.lower().endswith('.webp'):
+            content_type = "image/webp"
+        elif file_name.lower().endswith('.gif'):
+            content_type = "image/gif"
+        
+        upload_url = generate_presigned_put_url(object_key, expiration=3600, content_type=content_type)
         file_url = get_object_url(object_key)
-        result_files.append({"upload_url": upload_url, "file_url": file_url})
+        
+        result_files.append({
+            "upload_url": upload_url,
+            "file_url": file_url,
+            "folder_path": file_name  # Return the folder path for frontend tracking
+        })
+    
     return {"files": result_files}
 
 @router.post("/media/batch", response_model=List[MediaResponse])

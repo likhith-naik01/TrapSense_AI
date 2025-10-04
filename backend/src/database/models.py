@@ -24,6 +24,7 @@ class Media(Base):
     user_id = Column(String, ForeignKey("users.id"))    # Who uploaded
     file_url = Column(String, nullable=False)           # S3 path
     file_type = Column(String)                          # "image" or "video"
+    folder_path = Column(String, nullable=True)         # Folder structure (e.g., "animals/2024/zebras")
     uploaded_at = Column(DateTime, default=datetime.now)
 
     # YOLO outputs
@@ -38,7 +39,8 @@ class Media(Base):
     latitude = Column(Float, nullable=True)
     longitude = Column(Float, nullable=True)
 
-# Create DB tables
+# Create DB tables (will add folder_path column if running fresh)
+# For existing DB, you'll need a migration
 Base.metadata.create_all(engine)
 
 # DB Session

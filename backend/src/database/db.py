@@ -30,6 +30,7 @@ def create_media(
     user_id: str,
     file_url: str,
     file_type: str,
+    folder_path: str = None,
     latitude: float = None,
     longitude: float = None,
 ):
@@ -39,6 +40,7 @@ def create_media(
         user_id=user_id,
         file_url=file_url,
         file_type=file_type,
+        folder_path=folder_path,
         latitude=latitude,
         longitude=longitude,
         is_processed=False,
@@ -51,7 +53,7 @@ def create_media(
 
 def create_media_batch(db: Session, user_id: str, files: list):
     """
-    files: list of dicts with keys ['file_url', 'file_type', 'latitude', 'longitude']
+    files: list of dicts with keys ['file_url', 'file_type', 'folder_path', 'latitude', 'longitude']
     Inserts all media records in a single DB transaction.
     """
     media_objects = []
@@ -62,6 +64,7 @@ def create_media_batch(db: Session, user_id: str, files: list):
             user_id=user_id,
             file_url=f.get("file_url"),
             file_type=f.get("file_type"),
+            folder_path=f.get("folder_path"),  # NEW: Store folder path
             latitude=f.get("latitude"),
             longitude=f.get("longitude"),
             is_processed=False,

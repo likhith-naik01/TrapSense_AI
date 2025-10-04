@@ -10,10 +10,14 @@ import {
   IconButton,
   Alert,
   LinearProgress,
-  Chip
+  Chip,
+  Tabs,
+  Tab,
+  Paper
 } from "@mui/material";
 import { useApi } from "../utils/api.js";
 import PredictionDisplay from "../components/common/PredictionDisplay";
+import FolderUpload from "../components/common/FolderUpload";
 
 // Visually hidden input
 const VisuallyHiddenInput = styled("input")({
@@ -29,7 +33,9 @@ const VisuallyHiddenInput = styled("input")({
 });
 
 function UploadData() {
+  const [uploadMode, setUploadMode] = useState(0); // 0 = files, 1 = folder
   const [files, setFiles] = useState([]);
+  const [folderData, setFolderData] = useState(null);
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
@@ -65,24 +71,20 @@ function UploadData() {
       }
       return false;
     } catch (err) {
-      // Check if it's a 404 (predictions not ready yet)
       if (err.status === 404) {
-        // Predictions not ready yet - continue polling silently
         return false;
       }
-      
-      // For other errors, log and stop polling
       console.error(`Error polling predictions for ${mediaId}:`, err);
       setLoadingPredictions(prev => ({ ...prev, [mediaId]: false }));
-      return true; // Stop polling on non-404 errors
+      return true;
     }
   };
 
   // Start polling when new files are uploaded
   const startPolling = (mediaId) => {
     let attempts = 0;
-    const maxAttempts = 60; // 60 seconds (1 minute)
-    const pollInterval = 1000; // 1 second
+    const maxAttempts = 60;
+    const pollInterval = 1000;
     
     setLoadingPredictions(prev => ({ ...prev, [mediaId]: true }));
     
@@ -101,15 +103,33 @@ function UploadData() {
       }
     }, pollInterval);
     
-    // Store interval reference for cleanup
     pollingIntervalsRef.current[mediaId] = interval;
+  };
+
+  // Handle tab change
+  const handleTabChange = (event, newValue) => {
+    setUploadMode(newValue);
+    setFiles([]);
+    setFolderData(null);
+    setError(null);
+  };
+
+  // Handle folder selection
+  const handleFolderSelect = (data) => {
+    setFolderData(data);
+    setFiles(data.files);
+  };
+
+  // Handle folder clear
+  const handleFolderClear = () => {
+    setFolderData(null);
+    setFiles([]);
   };
 
   // Handle file selection
   const handleFileSelect = (event) => {
     const selectedFiles = Array.from(event.target.files);
     
-    // Validate file types (images only based on accept attribute)
     const validFiles = selectedFiles.filter(file => {
       const isImage = file.type.startsWith('image/');
       if (!isImage) {
@@ -133,15 +153,19 @@ function UploadData() {
 
   // Upload files (batch or single)
   const uploadFiles = async () => {
-    if (files.length === 0) return;
+    const filesToUpload = uploadMode === 1 && folderData ? folderData.files : files;
+    
+    if (filesToUpload.length === 0) return;
     
     setIsUploading(true);
     setError(null);
     setUploadProgress(0);
 
     try {
-      // 1️⃣ Request presigned URLs for all files (batch endpoint)
-      const fileNames = files.map(f => f.name);
+      // 1️⃣ Request presigned URLs - use full path for folders
+      const fileNames = filesToUpload.map(f => 
+        uploadMode === 1 ? (f.webkitRelativePath || f.name) : f.name
+      );
       
       const presignResp = await makeRequest(`media/presign-batch`, {
         method: "POST",
@@ -164,19 +188,19 @@ function UploadData() {
         throw new Error('Unexpected presign response format');
       }
 
-      // Validate we have matching presigns for all files
-      if (presigns.length !== files.length) {
-        throw new Error(`Mismatch: ${files.length} files but ${presigns.length} presigned URLs`);
+      if (presigns.length !== filesToUpload.length) {
+        throw new Error(`Mismatch: ${filesToUpload.length} files but ${presigns.length} presigned URLs`);
       }
 
       const uploads = presigns.map((item, idx) => ({
-        file: files[idx],
+        file: filesToUpload[idx],
         upload_url: item.upload_url,
         file_url: item.file_url,
-        file_type: "image"
+        file_type: "image",
+        folder_path: uploadMode === 1 ? (filesToUpload[idx].webkitRelativePath || filesToUpload[idx].name) : null
       }));
 
-      // 2️⃣ Upload all files to S3 with progress tracking
+      // 2️⃣ Upload all files to S3
       let completedUploads = 0;
       
       await Promise.all(uploads.map(async (u) => {
@@ -199,18 +223,18 @@ function UploadData() {
         setUploadProgress((completedUploads / uploads.length) * 100);
       }));
 
-      // 3️⃣ Notify backend to create DB records in batch
+      // 3️⃣ Create DB records
       const dbResp = await makeRequest("media/batch", {
         method: "POST",
         body: JSON.stringify({
           files: uploads.map(u => ({ 
             file_url: u.file_url, 
-            file_type: u.file_type 
+            file_type: u.file_type,
+            folder_path: u.folder_path
           }))
         })
       });
 
-      // Handle response - could be array or object with files property
       const uploadedFilesArray = Array.isArray(dbResp) ? dbResp : dbResp?.files || [];
       
       if (uploadedFilesArray.length === 0) {
@@ -218,9 +242,10 @@ function UploadData() {
       }
 
       setUploadedFiles(prev => [...uploadedFilesArray, ...prev]);
-      setFiles([]); // clear selected files
+      setFiles([]);
+      setFolderData(null);
       
-      // Start polling for predictions for each uploaded file
+      // Start polling for predictions
       uploadedFilesArray.forEach(file => {
         if (file.id) {
           startPolling(file.id);
@@ -244,7 +269,6 @@ function UploadData() {
       delete newPreds[fileId];
       return newPreds;
     });
-    // Clear polling interval if exists
     if (pollingIntervalsRef.current[fileId]) {
       clearInterval(pollingIntervalsRef.current[fileId]);
       delete pollingIntervalsRef.current[fileId];
@@ -254,50 +278,96 @@ function UploadData() {
   return (
     <Box p={3}>
       <Grid container spacing={3}>
+        {/* Upload Mode Tabs */}
+        <Grid item xs={12}>
+          <Paper elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
+            <Tabs value={uploadMode} onChange={handleTabChange}>
+              <Tab label="Upload Files" />
+              <Tab label="Upload Folder" />
+            </Tabs>
+          </Paper>
+        </Grid>
+
         {/* Upload Controls */}
         <Grid item xs={12}>
-          <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
-            <Button 
-              component="label" 
-              variant="contained" 
-              startIcon={<CloudUpload />} 
-              disabled={isUploading}
-            >
-              Select Images
-              <VisuallyHiddenInput 
-                type="file" 
-                onChange={handleFileSelect} 
-                multiple 
-                accept="image/*" 
+          {uploadMode === 0 ? (
+            // File Upload Mode
+            <Box>
+              <Box display="flex" alignItems="center" gap={2} flexWrap="wrap">
+                <Button 
+                  component="label" 
+                  variant="contained" 
+                  startIcon={<CloudUpload />} 
+                  disabled={isUploading}
+                >
+                  Select Images
+                  <VisuallyHiddenInput 
+                    type="file" 
+                    onChange={handleFileSelect} 
+                    multiple 
+                    accept="image/*" 
+                  />
+                </Button>
+
+                <Button
+                  onClick={uploadFiles}
+                  variant="contained"
+                  color="primary"
+                  disabled={files.length === 0 || isUploading}
+                >
+                  {isUploading ? (
+                    <>
+                      <CircularProgress size={20} sx={{ mr: 1 }} />
+                      Uploading...
+                    </>
+                  ) : (
+                    `Upload ${files.length} ${files.length === 1 ? 'File' : 'Files'}`
+                  )}
+                </Button>
+
+                {files.length > 0 && !isUploading && (
+                  <Button
+                    onClick={() => setFiles([])}
+                    variant="outlined"
+                    color="secondary"
+                  >
+                    Clear All
+                  </Button>
+                )}
+              </Box>
+            </Box>
+          ) : (
+            // Folder Upload Mode
+            <Box>
+              <FolderUpload
+                onFolderSelect={handleFolderSelect}
+                onClear={handleFolderClear}
+                disabled={isUploading}
               />
-            </Button>
-
-            <Button
-              onClick={uploadFiles}
-              variant="contained"
-              color="primary"
-              disabled={files.length === 0 || isUploading}
-            >
-              {isUploading ? (
-                <>
-                  <CircularProgress size={20} sx={{ mr: 1 }} />
-                  Uploading...
-                </>
-              ) : (
-                `Upload ${files.length} ${files.length === 1 ? 'File' : 'Files'}`
+              
+              {folderData && folderData.files.length > 0 && (
+                <Box mt={2}>
+                  <Button
+                    onClick={uploadFiles}
+                    variant="contained"
+                    color="primary"
+                    size="large"
+                    disabled={isUploading}
+                    fullWidth
+                  >
+                    {isUploading ? (
+                      <>
+                        <CircularProgress size={20} sx={{ mr: 1 }} />
+                        Uploading {Math.round(uploadProgress)}%...
+                      </>
+                    ) : (
+                      `Upload Folder (${folderData.files.length} images)`
+                    )}
+                  </Button>
+                </Box>
               )}
-            </Button>
-
-            {files.length > 0 && !isUploading && (
-              <Button
-                onClick={() => setFiles([])}
-                variant="outlined"
-                color="secondary"
-              >
-                Clear All
-              </Button>
-            )}
-          </Box>
+            </Box>
+          )}
 
           {/* Upload Progress */}
           {isUploading && uploadProgress > 0 && (
@@ -317,8 +387,8 @@ function UploadData() {
           )}
         </Grid>
 
-        {/* Selected Files Preview */}
-        {files.length > 0 && (
+        {/* Selected Files Preview - Only for file mode */}
+        {uploadMode === 0 && files.length > 0 && (
           <Grid item xs={12}>
             <Typography variant="h6" gutterBottom>
               Selected Files ({files.length}):
@@ -375,9 +445,16 @@ function UploadData() {
                     sx={{ border: '1px solid #e0e0e0' }}
                   >
                     <Box display="flex" justifyContent="space-between" alignItems="center" mb={1}>
-                      <Typography variant="subtitle2" noWrap sx={{ maxWidth: '80%' }}>
-                        {file.file_url.split('/').pop()}
-                      </Typography>
+                      <Box>
+                        <Typography variant="subtitle2" noWrap sx={{ maxWidth: '80%' }}>
+                          {file.file_url.split('/').pop()}
+                        </Typography>
+                        {file.folder_path && (
+                          <Typography variant="caption" color="text.secondary">
+                            📁 {file.folder_path}
+                          </Typography>
+                        )}
+                      </Box>
                       <IconButton 
                         size="small" 
                         onClick={() => removeUploadedFile(file.id)}
