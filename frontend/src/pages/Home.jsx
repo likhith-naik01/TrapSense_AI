@@ -4,11 +4,13 @@ import Header from "../components/layout/Header";
 import InfiniteSlider from "../components/common/InfiniteSlider";
 import ProgressiveBlur from "../components/common/ProgressiveBlur";
 import { Camera, Upload, Shield, Zap, CheckCircle } from "lucide-react";
+import { BackgroundPaths } from "../components/common/BackgroundPaths";
 
 const Home = () => {
   return (
     <div className="min-h-screen bg-background">
-      <Header />
+      {/* <BackgroundPaths /> */}
+      {/* <Header /> */}
       <main className="overflow-x-hidden">
         <section className="relative">
           <div className="py-24 md:pb-32 lg:pb-36 lg:pt-72">
@@ -22,14 +24,7 @@ const Home = () => {
                   Automatically detect, classify, and organize thousands of camera trap images. Save time, protect wildlife, and combat poaching with intelligent image analysis.
                 </p>
 
-                <div className="mt-12 flex flex-col items-center justify-center gap-2 sm:flex-row lg:justify-start">
-                  <button className="btn btn-primary h-12 rounded-full pl-5 pr-3 text-base">
-                    <span className="text-nowrap">Start Free Trial</span>
-                  </button>
-                  <button className="btn btn-ghost h-12 rounded-full px-5 text-base ml-4">
-                    <span className="text-nowrap">Watch Demo</span>
-                  </button>
-                </div>
+                
               </div>
             </div>
             <div className="aspect-[2/3] absolute inset-1 overflow-hidden rounded-3xl border border-black/10 sm:aspect-video lg:rounded-[3rem] dark:border-white/5">
